@@ -49,7 +49,7 @@ dependencies {
     implementation("androidx.lifecycle:lifecycle-service:2.8.2")
 
     // Health Services on the Watch
-    implementation("androidx.health:health-services-client:1.0.0-rc02")
+    implementation("androidx.health:health-services-client:1.1.0")
 
     // DataStore for persistent cursor + small storage
     implementation("androidx.datastore:datastore-preferences:1.1.1")
