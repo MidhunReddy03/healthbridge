@@ -84,10 +84,12 @@ final class ShortcutBridge: ObservableObject {
                 totals[bucket] = value
                 let delta = value - previous
                 guard delta > 0 else { continue }
+                // Shortcuts logs distance in km, the watch reports metres.
+                let out = (tag == "dist") ? delta / 1_000.0 : delta
                 incoming.append(
                     Item(uid: "\(sample.clientUid)#\(Int(delta.rounded()))",
                          t: tag,
-                         v: delta,
+                         v: out,
                          d: iso.string(from: sample.endedAt))
                 )
             } else {
