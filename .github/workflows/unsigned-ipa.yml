@@ -1,0 +1,79 @@
+# Builds an UNSIGNED device IPA on GitHub's macOS runner.
+#
+# Triggers automatically on every push to main, and can also be run manually
+# from the Actions tab (workflow_dispatch).
+#
+# Why the ad-hoc codesign step: a build with CODE_SIGNING_ALLOWED=NO has no
+# embedded entitlements, so HealthKit writes would fail after Sideloadly signs
+# it. Ad-hoc signing with the project's entitlements file embeds
+# com.apple.developer.healthkit into the bundle; Sideloadly then re-signs with
+# your Apple ID and carries those entitlements over.
+
+name: Build unsigned IPA
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  unsigned-ipa:
+    name: Unsigned device IPA
+    runs-on: macos-15
+    defaults:
+      run:
+        working-directory: apps/ios
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Show toolchain
+        run: |
+          xcodebuild -version
+          sw_vers
+
+      - name: Install xcodegen
+        run: brew install xcodegen
+
+      - name: Generate Xcode project
+        run: xcodegen generate
+
+      - name: Build for device without signing
+        run: |
+          set -o pipefail
+          xcodebuild \
+            -project GalaxyHealthBridge.xcodeproj \
+            -scheme GalaxyHealthBridge \
+            -configuration Release \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            build 2>&1 | tail -n 60
+
+      - name: Package IPA with embedded entitlements
+        run: |
+          set -euo pipefail
+          APP=$(find build/Build/Products/Release-iphoneos -maxdepth 1 -name "*.app" | head -n1)
+          echo "App bundle: $APP"
+          test -n "$APP"
+          rm -rf Payload GalaxyHealthBridge-unsigned.ipa
+          mkdir -p Payload
+          cp -R "$APP" Payload/
+          NAME=$(basename "$APP")
+          codesign --force --sign - \
+            --entitlements GalaxyHealthBridge/App/GalaxyHealthBridge.entitlements \
+            "Payload/$NAME"
+          echo "--- embedded entitlements ---"
+          codesign -d --entitlements :- "Payload/$NAME" || true
+          zip -qry GalaxyHealthBridge-unsigned.ipa Payload
+          ls -lh GalaxyHealthBridge-unsigned.ipa
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: unsigned-ipa
+          path: apps/ios/GalaxyHealthBridge-unsigned.ipa
+          if-no-files-found: error
