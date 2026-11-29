@@ -8,6 +8,12 @@ struct GalaxyHealthBridgeApp: App {
         WindowGroup {
             RootView()
                 .environmentObject(coordinator)
+                .onOpenURL { url in
+                    // The Shortcut calls back here once it has written the batch.
+                    if url.scheme == "galaxyhealthbridge", url.host == "ack" {
+                        ShortcutBridge.shared.acknowledge()
+                    }
+                }
         }
     }
 }

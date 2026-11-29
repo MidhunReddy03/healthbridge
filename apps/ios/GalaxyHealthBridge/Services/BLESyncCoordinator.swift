@@ -12,9 +12,14 @@ final class BLESyncCoordinator: ObservableObject {
     @Published var isRunning: Bool = false
     @Published var error: String?
 
+    /// Set when HealthKit refuses us because the app was signed without the
+    /// entitlement (free Apple ID). Samples then go to the Shortcuts queue.
+    @Published var healthKitBlocked: String?
+
     private let client = BLEClient()
     private let hk: HealthKitManager
     private let store: LocalStore
+    private let bridge = ShortcutBridge.shared
     private let log = Logger(subsystem: "dev.galaxyhealthbridge", category: "ble.sync")
 
     private static let cursorKey = "ghb.ble_cursor_ms"
@@ -34,11 +39,14 @@ final class BLESyncCoordinator: ObservableObject {
         isRunning = true; error = nil; lastWritten = 0; lastSkipped = 0
         defer { isRunning = false }
 
+        var healthKitUsable = true
         do {
             try await hk.requestAuthorization()
         } catch {
-            self.error = error.localizedDescription
-            return
+            // Free-Apple-ID builds have no HealthKit entitlement. That is not
+            // fatal any more: the batch is queued for the Shortcuts hand-off.
+            healthKitUsable = false
+            self.healthKitBlocked = error.localizedDescription
         }
 
         var written = 0
@@ -54,19 +62,29 @@ final class BLESyncCoordinator: ObservableObject {
                     case .syncing:     self.status = "Syncing samples…"
                     case .batch(let items):
                         let canonical = items.compactMap { Self.toCanonical($0) }
-                        if !canonical.isEmpty {
-                            let outcome = try await self.hk.save(canonical)
-                            written += outcome.written
-                            skipped += outcome.skipped + (items.count - canonical.count)
+                        if healthKitUsable {
+                            if !canonical.isEmpty {
+                                let outcome = try await self.hk.save(canonical)
+                                written += outcome.written
+                                skipped += outcome.skipped + (items.count - canonical.count)
+                            } else {
+                                skipped += items.count
+                            }
                         } else {
-                            skipped += items.count
+                            self.bridge.ingest(canonical)
+                            written += canonical.count
+                            skipped += items.count - canonical.count
                         }
                         self.status = "Wrote \(written) so far…"
                     case .done(let newest, let total):
                         if newest > self.cursorMs { self.cursorMs = newest }
-                        self.status = "Done. \(total) sample\(total == 1 ? "" : "s") received."
                         self.lastWritten = written
                         self.lastSkipped = skipped
+                        if healthKitUsable {
+                            self.status = "Done. \(total) sample\(total == 1 ? "" : "s") received."
+                        } else {
+                            self.status = "\(total) sample\(total == 1 ? "" : "s") received — tap Send to Apple Health."
+                        }
                     case .error(let e):
                         self.error = e.localizedDescription
                         self.status = "Failed."

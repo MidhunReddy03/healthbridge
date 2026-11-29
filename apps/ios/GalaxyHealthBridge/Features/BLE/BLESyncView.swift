@@ -2,6 +2,7 @@ import SwiftUI
 
 struct BLESyncView: View {
     @EnvironmentObject private var coordinator: BLESyncCoordinator
+    @ObservedObject private var bridge = ShortcutBridge.shared
 
     var body: some View {
         NavigationStack {
@@ -10,6 +11,10 @@ struct BLESyncView: View {
                     statusCard
                     statsCard
                     syncButton
+                    sendButton
+                    if coordinator.healthKitBlocked != nil {
+                        modeCard
+                    }
                     if let err = coordinator.error, !err.isEmpty {
                         errorCard(err)
                     }
@@ -104,6 +109,50 @@ struct BLESyncView: View {
         }
         .disabled(coordinator.isRunning)
         .buttonStyle(.plain)
+    }
+
+    /// HealthKit is off-limits on a free Apple ID, so the samples are queued and
+    /// pushed through a Shortcut instead. This is the button that does it.
+    private var sendButton: some View {
+        Button {
+            bridge.sendToHealth()
+        } label: {
+            HStack(spacing: 8) {
+                Image(systemName: "heart.text.square.fill")
+                Text(bridge.hasPending
+                     ? "Send \(bridge.pendingCount) to Apple Health"
+                     : "Nothing queued yet")
+            }
+            .font(.headline)
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, 14)
+            .foregroundStyle(.white)
+            .background(
+                bridge.hasPending
+                    ? AnyShapeStyle(LinearGradient(colors: [.pink, .red],
+                                                   startPoint: .leading, endPoint: .trailing))
+                    : AnyShapeStyle(Color.gray.opacity(0.4)),
+                in: RoundedRectangle(cornerRadius: 14)
+            )
+        }
+        .disabled(!bridge.hasPending)
+        .buttonStyle(.plain)
+    }
+
+    private var modeCard: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Label("Shortcut mode", systemImage: "arrow.triangle.branch")
+                .font(.subheadline.weight(.semibold))
+            Text("This build was signed without the HealthKit entitlement, which a free Apple ID cannot have. Samples are handed to the “\(ShortcutBridge.shortcutName)” shortcut, which writes them to Apple Health for you.")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+            if let e = bridge.lastError {
+                Text(e).font(.caption2).foregroundStyle(.red)
+            }
+        }
+        .padding(14)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Color.orange.opacity(0.1), in: RoundedRectangle(cornerRadius: 14))
     }
 
     private func errorCard(_ message: String) -> some View {

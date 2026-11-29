@@ -42,6 +42,17 @@
   <string>Galaxy Health Bridge uses Bluetooth to pull health data directly from your Galaxy Watch.</string>
   <key>NSBluetoothPeripheralUsageDescription</key>
   <string>Galaxy Health Bridge uses Bluetooth to pull health data directly from your Galaxy Watch.</string>
+  <key>CFBundleURLTypes</key>
+  <array>
+    <dict>
+      <key>CFBundleURLName</key>
+      <string>dev.galaxyhealthbridge.ack</string>
+      <key>CFBundleURLSchemes</key>
+      <array>
+        <string>galaxyhealthbridge</string>
+      </array>
+    </dict>
+  </array>
   <key>ITSAppUsesNonExemptEncryption</key>
   <false/>
 </dict>
